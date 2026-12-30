@@ -9,6 +9,7 @@ struct RunningView: View {
     @ObservedObject private var engine = QEMUEngine.shared
     @StateObject private var client = VNCClient()
     @State private var startError: String?
+    @State private var memoryWarning: String?
     @State private var keyboard = false
     @State private var landscape = false
     @State private var showStopOptions = false
@@ -29,7 +30,7 @@ struct RunningView: View {
         .padding(.bottom, 8)
         .background(Color.black.ignoresSafeArea())
         .background(KeyboardCatcher(active: $keyboard, client: client).frame(width: 1, height: 1).opacity(0.01))
-        .onAppear(perform: start)
+        .onAppear { start(force: false) }
         .onDisappear { client.disconnect() }
         .confirmationDialog("Stop \(device.name)?", isPresented: $showStopOptions, titleVisibility: .visible) {
             Button("Press power button") { QMPClient.send(.powerButton) }
@@ -68,7 +69,21 @@ struct RunningView: View {
     @ViewBuilder private var screen: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Color(red: 0.07, green: 0.09, blue: 0.13))
-            if let startError {
+            if let memoryWarning {
+                VStack(spacing: 12) {
+                    Image(systemName: "memorychip").font(.system(size: 34)).foregroundStyle(Theme.amber)
+                    Text(memoryWarning).font(.system(size: 15)).multilineTextAlignment(.center)
+                    HStack {
+                        Button("Close") { close() }.buttonStyle(PillButtonStyle(color: Theme.blue))
+                        Button("Start anyway") {
+                            self.memoryWarning = nil
+                            start(force: true)
+                        }
+                        .buttonStyle(PillButtonStyle(color: Theme.amber))
+                    }
+                }
+                .padding(24)
+            } else if let startError {
                 VStack(spacing: 12) {
                     Image(systemName: "exclamationmark.triangle").font(.system(size: 34)).foregroundStyle(Theme.amber)
                     Text(startError).font(.system(size: 15)).multilineTextAlignment(.center)
@@ -108,12 +123,19 @@ struct RunningView: View {
         return false
     }
 
-    private func start() {
+    private func start(force: Bool) {
         if isRunning {
             client.connect(port: EnginePorts.vnc)
             return
         }
         router.refreshEngineMode()
+        // iOS closes apps that use more memory than it allows, so check before starting.
+        let available = Int64(droidos_available_memory())
+        let needed = Int64(device.ramMB + 500) * 1_048_576
+        if !force, available > 0, available < needed {
+            memoryWarning = "iOS lets DroidOS use about \(available.byteText) right now, and \(device.name) needs about \(needed.byteText). iOS may close DroidOS. Lower its memory in Edit settings on My Devices, then start again."
+            return
+        }
         do {
             try engine.start(device: device, folder: store.folder(for: device))
             store.markStarted(device)

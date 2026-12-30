@@ -5,6 +5,13 @@ import Darwin
 /// thread until the device turns off. QEMU can only start once per app launch.
 @MainActor
 final class QEMUEngine: ObservableObject {
+    /// A plain C callback for the exit trap; it can't capture anything.
+    nonisolated static func handleEngineExit() {
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { QEMUEngine.shared.engineCalledExit() }
+        }
+    }
+
     static let shared = QEMUEngine()
 
     enum Status: Equatable {
@@ -37,6 +44,25 @@ final class QEMUEngine: ObservableObject {
     }
 
     nonisolated static func logURL(for folder: URL) -> URL { folder.appendingPathComponent("engine.log") }
+
+    /// The last messages the engine wrote, for showing on screen.
+    nonisolated static func logTail(for folder: URL, lines: Int = 8) -> String {
+        guard let text = try? String(contentsOf: logURL(for: folder), encoding: .utf8) else { return "" }
+        let useful = text.split(separator: "\n").filter { !$0.hasPrefix("DroidOS starting:") }
+        return useful.suffix(lines).joined(separator: "\n")
+    }
+
+    /// The folder of the device that is running, for reading its log after the engine stops.
+    private var runningFolder: URL?
+
+    /// Called on the engine thread when QEMU calls exit(); the thread ends right after.
+    fileprivate func engineCalledExit() {
+        let folder = runningFolder
+        Task { @MainActor in
+            let tail = folder.map { Self.logTail(for: $0) } ?? ""
+            self.status = .failed(tail.isEmpty ? "The engine stopped." : "The engine stopped:\n\(tail)")
+        }
+    }
 
     enum EngineError: LocalizedError {
         case notInstalled
@@ -78,11 +104,14 @@ final class QEMUEngine: ObservableObject {
         let logPath = Self.logURL(for: folder).path
         hasStartedThisLaunch = true
         status = .running(device.id)
+        runningFolder = folder
+        droidos_exit_trap_install { QEMUEngine.handleEngineExit() }
 
         let thread = Thread { [weak self] in
             // QEMU writes its messages to stderr; keep them beside the device for troubleshooting.
             freopen(logPath, "w", stderr)
             setvbuf(stderr, nil, _IONBF, 0)
+            droidos_exit_trap_arm()
             fputs("DroidOS starting: \(arguments.joined(separator: " "))\n", stderr)
 
             var cStrings: [UnsafePointer<CChar>?] = arguments.map { UnsafePointer(strdup($0)) }
@@ -100,7 +129,13 @@ final class QEMUEngine: ObservableObject {
             }
             fputs("DroidOS: engine stopped with code \(code)\n", stderr)
             Task { @MainActor in
-                self?.status = code == 0 ? .stopped(code: 0) : .failed("The engine stopped with error \(code). See engine.log in the device's folder.")
+                guard let self else { return }
+                if code == 0 {
+                    self.status = .stopped(code: 0)
+                } else {
+                    let tail = Self.logTail(for: folder)
+                    self.status = .failed("The engine stopped with error \(code).\n\(tail)")
+                }
             }
         }
         thread.name = "QEMU"

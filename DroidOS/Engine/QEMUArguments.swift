@@ -23,7 +23,9 @@ enum QEMUArguments {
         // A smaller code cache keeps memory use down on iPhone. In fast mode, iOS needs the
         // JIT code mapped twice (one writable, one executable copy), which split-wx does.
         switch mode {
-        case .slow: args += ["-accel", "tcg,thread=multi,tb-size=256"]
+        // Slow mode lets QEMU pick its threading, because the interpreter may not support
+        // one thread per core.
+        case .slow: args += ["-accel", "tcg,tb-size=256"]
         case .fast: args += ["-accel", "tcg,thread=multi,tb-size=256,split-wx=on"]
         }
         args += ["-smp", "\(device.cores)", "-m", "\(device.ramMB)"]

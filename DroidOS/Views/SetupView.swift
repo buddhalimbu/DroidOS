@@ -10,7 +10,7 @@ struct SetupView: View {
     @State private var name = "My Android"
     @State private var arch: GuestArch = .aarch64
     @State private var ramMB = 2048
-    @State private var cores = 4
+    @State private var cores = 2
     @State private var storageGB = 16
     @State private var screen: ScreenMode = .phone
     @State private var installing = false
@@ -107,9 +107,19 @@ struct SetupView: View {
         .navigationTitle("Set up \(shortTitle)")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            name = uniqueName(base: "My Android")
             if let detected = source.arch { arch = detected }
             if case .catalog(let item, _) = source { ramMB = item.recommendedRAMMB }
         }
+    }
+
+    /// "My Android", or "My Android 2" when that name is taken, so two devices are easy to tell apart.
+    private func uniqueName(base: String) -> String {
+        let taken = Set(store.devices.map(\.name))
+        if !taken.contains(base) { return base }
+        var number = 2
+        while taken.contains("\(base) \(number)") { number += 1 }
+        return "\(base) \(number)"
     }
 
     private var shortTitle: String {

@@ -5,6 +5,8 @@ struct DevicesView: View {
     @EnvironmentObject var router: AppRouter
     @ObservedObject private var engine = QEMUEngine.shared
     @State private var deleting: AndroidDevice?
+    @State private var editing: AndroidDevice?
+    @State private var showingLog: AndroidDevice?
 
     var body: some View {
         ScrollView {
@@ -18,13 +20,15 @@ struct DevicesView: View {
                     EmptyDevices()
                 } else {
                     if let first = store.devices.first {
-                        FeaturedDevice(device: first, onStart: start, onDelete: { deleting = first })
+                        FeaturedDevice(device: first, onStart: start, onDelete: { deleting = first },
+                                       onEdit: { editing = first }, onLog: { showingLog = first })
                     }
                     let rest = Array(store.devices.dropFirst())
                     if !rest.isEmpty {
                         VStack(spacing: 0) {
                             ForEach(Array(rest.enumerated()), id: \.element.id) { index, device in
-                                DeviceRow(device: device, onStart: start, onDelete: { deleting = device })
+                                DeviceRow(device: device, onStart: start, onDelete: { deleting = device },
+                                          onEdit: { editing = device }, onLog: { showingLog = device })
                                 if index < rest.count - 1 {
                                     Divider().overlay(Theme.cardBorder).padding(.leading, 68)
                                 }
@@ -54,6 +58,13 @@ struct DevicesView: View {
             Button("Delete \(device.name)", role: .destructive) { store.delete(device) }
         } message: { device in
             Text("This removes \(device.name) and everything saved inside it. This can't be undone.")
+        }
+        .sheet(item: $editing) { device in
+            EditDeviceView(device: device)
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $showingLog) { device in
+            EngineLogView(device: device, folder: store.folder(for: device))
         }
         .onAppear { store.reload() }
     }
@@ -86,6 +97,8 @@ private struct FeaturedDevice: View {
     let device: AndroidDevice
     let onStart: (AndroidDevice) -> Void
     let onDelete: () -> Void
+    let onEdit: () -> Void
+    let onLog: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
@@ -110,6 +123,8 @@ private struct FeaturedDevice: View {
                     }
                     .buttonStyle(PillButtonStyle(filled: true))
                     Menu {
+                        Button(action: onEdit) { Label("Edit settings", systemImage: "slider.horizontal.3") }
+                        Button(action: onLog) { Label("Engine log", systemImage: "doc.text") }
                         Button(role: .destructive, action: onDelete) { Label("Delete", systemImage: "trash") }
                     } label: {
                         Image(systemName: "ellipsis")
@@ -130,6 +145,8 @@ private struct DeviceRow: View {
     let device: AndroidDevice
     let onStart: (AndroidDevice) -> Void
     let onDelete: () -> Void
+    let onEdit: () -> Void
+    let onLog: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
@@ -138,13 +155,91 @@ private struct DeviceRow: View {
                 Text(device.name).font(.system(size: 16, weight: .semibold))
                 Text(device.systemLabel + (device.imported ? " · imported" : ""))
                     .font(.system(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1)
+                Text(device.summary).font(.system(size: 12)).foregroundStyle(Theme.secondary)
             }
             Spacer()
             Button("Start") { onStart(device) }.buttonStyle(PillButtonStyle())
         }
         .padding(14)
         .contextMenu {
+            Button(action: onEdit) { Label("Edit settings", systemImage: "slider.horizontal.3") }
+            Button(action: onLog) { Label("Engine log", systemImage: "doc.text") }
             Button(role: .destructive, action: onDelete) { Label("Delete", systemImage: "trash") }
+        }
+    }
+}
+
+/// Change a device's memory, cores and screen. Takes effect at its next start.
+private struct EditDeviceView: View {
+    @EnvironmentObject var store: DeviceStore
+    @Environment(\.dismiss) private var dismiss
+    @State var device: AndroidDevice
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Name") {
+                    TextField("Name", text: $device.name)
+                }
+                Section {
+                    Picker("Memory (RAM)", selection: $device.ramMB) {
+                        ForEach([2048, 3072, 4096], id: \.self) { Text("\($0 / 1024) GB").tag($0) }
+                    }
+                    Picker("Processor cores", selection: $device.cores) {
+                        ForEach([2, 4, 6], id: \.self) { Text("\($0) cores").tag($0) }
+                    }
+                    Picker("Screen", selection: $device.screen) {
+                        ForEach(ScreenMode.allCases) { Text($0.label).tag($0) }
+                    }
+                } footer: {
+                    Text("iOS closes apps that use too much memory, so 2 GB is the safest choice on most iPhones.")
+                }
+            }
+            .navigationTitle("Edit settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        try? store.save(device)
+                        dismiss()
+                    }
+                    .disabled(device.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+    }
+}
+
+/// The engine's messages from the device's last start.
+private struct EngineLogView: View {
+    let device: AndroidDevice
+    let folder: URL
+    @Environment(\.dismiss) private var dismiss
+
+    private var text: String {
+        let log = (try? String(contentsOf: QEMUEngine.logURL(for: folder), encoding: .utf8)) ?? ""
+        return log.isEmpty ? "No messages yet. Start the device first." : String(log.suffix(20000))
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                Text(text)
+                    .font(.system(size: 12, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+            }
+            .navigationTitle("Engine log")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .topBarLeading) {
+                    ShareLink(item: text) { Image(systemName: "square.and.arrow.up") }
+                        .accessibilityLabel("Share log")
+                }
+            }
         }
     }
 }
