@@ -977,7 +977,7 @@ ios* | visionos* )
         SDK=iphoneos
         CFLAGS_TARGET="-target $ARCH-apple-ios$SDKMINVER"
         PLATFORM_FAMILY_PREFIX="iOS"
-        HVF_FLAGS="--enable-hvf-private"
+        HVF_FLAGS="--disable-hvf" # DroidOS: no private Hypervisor build; JIT engine uses TCG
         ;;
     visionos_simulator* )
         SDK=xrsimulator

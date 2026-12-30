@@ -1,7 +1,9 @@
 name: Engine
 
-# Builds QEMU (slow mode, no JIT needed) and its libraries for iPhone.
-# The result is kept in the Actions cache, where the App workflow picks it up.
+# Builds QEMU and its libraries for iPhone, twice:
+#  - ios-tci: slow mode, a threaded interpreter that works on every iPhone
+#  - ios:     fast mode, QEMU's JIT, used when a tool like StikDebug turns JIT on
+# Each result is kept in the Actions cache, where the App workflow picks it up.
 on:
   push:
     branches: [main]
@@ -21,16 +23,24 @@ concurrency:
 
 jobs:
   engine:
-    name: Build engine (iOS, TCI)
+    name: Build engine (${{ matrix.platform }})
     runs-on: macos-26
     timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ios-tci
+            ncpu: '1'   # the threaded interpreter build needs a lot of memory
+          - platform: ios
+            ncpu: '0'   # all cores
     steps:
       - uses: actions/checkout@v4
 
       # Work out the cache key before the build fills engine/ with build folders.
       - name: Cache key
         id: key
-        run: echo "key=engine-ios-tci-arm64-${{ hashFiles('engine/**') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=engine-${{ matrix.platform }}-arm64-${{ hashFiles('engine/**') }}" >> "$GITHUB_OUTPUT"
 
       - name: Check cache
         id: cache
@@ -52,10 +62,9 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true' || github.event.inputs.rebuild == 'true'
         working-directory: engine
         env:
-          NCPU: '1' # the threaded interpreter build needs a lot of memory
+          NCPU: ${{ matrix.ncpu }}
         run: |
-          ./scripts/build_dependencies.sh -p ios-tci -a arm64
-          ls sysroot-*/Frameworks
+          ./scripts/build_dependencies.sh -p ${{ matrix.platform }} -a arm64
           mkdir -p ../engine-sysroot
           cp -a sysroot-*/Frameworks ../engine-sysroot/
           rm -rf ../engine-sysroot/Frameworks/qemu-img.framework
@@ -71,19 +80,11 @@ jobs:
           path: engine-sysroot
           key: ${{ steps.key.outputs.key }}
 
-      - name: Upload engine
-        if: steps.cache.outputs.cache-hit != 'true' || github.event.inputs.rebuild == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: droidos-engine
-          path: engine-sysroot
-          retention-days: 30
-
       - name: Upload build logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: engine-build-logs
+          name: engine-build-logs-${{ matrix.platform }}
           path: |
             engine/build-*/**/config.log
             engine/build-*/**/meson-log.txt

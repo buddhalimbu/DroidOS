@@ -63,24 +63,45 @@ struct BigButtonStyle: ButtonStyle {
     }
 }
 
-/// The amber note that explains slow mode.
-struct SlowModeNote: View {
-    var compact = false
+/// The note that says which engine mode DroidOS will use, and why.
+struct EngineModeNote: View {
+    let mode: EngineMode
+
     var body: some View {
+        let color = mode == .fast ? Theme.green : Theme.amber
         VStack(alignment: .leading, spacing: 6) {
-            Label("Slow mode: JIT is off", systemImage: "exclamationmark.triangle")
+            Label(mode == .fast ? "Fast mode: JIT is on" : "Slow mode: JIT is off",
+                  systemImage: mode == .fast ? "bolt.fill" : "exclamationmark.triangle")
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Theme.amber)
-            if !compact {
-                Text("iOS blocks fast mode for apps like this, so Android runs slowly. The first start can take a long time. Light apps work, games will lag.")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color(red: 0.89, green: 0.83, blue: 0.72))
-            }
+                .foregroundStyle(color)
+            Text(mode == .fast
+                 ? "JIT is turned on for DroidOS, so Android uses the fast engine. It stays on until you close DroidOS."
+                 : "iOS blocks JIT for apps like this, so Android runs slowly and the first start can take a long time. Light apps work, games will lag. To use fast mode, turn on JIT for DroidOS with a tool such as StikDebug, then come back.")
+                .font(.system(size: 13))
+                .foregroundStyle(Color(white: 0.85))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(Theme.amberDark, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.amber.opacity(0.4), lineWidth: 1))
+        .background(mode == .fast ? Theme.greenDark : Theme.amberDark, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(color.opacity(0.4), lineWidth: 1))
+    }
+}
+
+/// The small pill that shows the engine mode.
+struct EngineModePill: View {
+    let mode: EngineMode
+    var short = false
+    var body: some View {
+        let color = mode == .fast ? Theme.green : Theme.amber
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            Text(short ? mode.short : mode.label)
+        }
+        .font(.system(size: short ? 12 : 13, weight: .semibold))
+        .foregroundStyle(color)
+        .padding(.horizontal, short ? 10 : 12)
+        .frame(height: short ? 28 : 32)
+        .background(mode == .fast ? Theme.greenDark : Theme.amberDark, in: Capsule())
     }
 }
 

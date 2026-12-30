@@ -20,7 +20,7 @@ struct RunningView: View {
             header
             screen
             if startError == nil { toolbar }
-            Text("Running in slow mode. Turn on JIT to make apps open and scroll faster.")
+            Text(runningMode == .fast ? "Running in fast mode with JIT." : "Running in slow mode. Turn on JIT to make apps open and scroll faster.")
                 .font(.system(size: 12))
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
@@ -61,14 +61,7 @@ struct RunningView: View {
                 Text(device.systemLabel).font(.system(size: 12)).foregroundStyle(Theme.secondary)
             }
             Spacer()
-            HStack(spacing: 5) {
-                Circle().fill(Theme.amber).frame(width: 6, height: 6)
-                Text("Slow").font(.system(size: 12, weight: .bold))
-            }
-            .foregroundStyle(Theme.amber)
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(Theme.amberDark, in: Capsule())
+            EngineModePill(mode: runningMode, short: true)
         }
     }
 
@@ -107,6 +100,9 @@ struct RunningView: View {
         .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
     }
 
+    /// The mode the engine started in, or the mode it would start in now.
+    private var runningMode: EngineMode { isRunning ? engine.mode : router.engineMode }
+
     private var isRunning: Bool {
         if case .running(let id) = engine.status { return id == device.id }
         return false
@@ -117,6 +113,7 @@ struct RunningView: View {
             client.connect(port: EnginePorts.vnc)
             return
         }
+        router.refreshEngineMode()
         do {
             try engine.start(device: device, folder: store.folder(for: device))
             store.markStarted(device)

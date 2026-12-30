@@ -24,10 +24,16 @@ final class AppRouter: ObservableObject {
     enum Tab: Hashable { case library, devices, importImage }
     @Published var tab: Tab = .library
     @Published var running: AndroidDevice?
+    /// Fast or slow mode, checked again each time DroidOS comes to the front,
+    /// because a JIT tool such as StikDebug can turn JIT on while the app is open.
+    @Published private(set) var engineMode: EngineMode = EngineMode.current()
+
+    func refreshEngineMode() { engineMode = EngineMode.current() }
 }
 
 struct RootView: View {
     @EnvironmentObject var router: AppRouter
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView(selection: $router.tab) {
@@ -43,6 +49,9 @@ struct RootView: View {
         }
         .fullScreenCover(item: $router.running) { device in
             RunningView(device: device)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { router.refreshEngineMode() }
         }
     }
 }

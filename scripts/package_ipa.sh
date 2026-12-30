@@ -1,10 +1,13 @@
 #!/bin/bash
 # Packs DroidOS.app into an unsigned (ad-hoc signed) IPA, adding the engine when it was built.
-# Usage: scripts/package_ipa.sh <path to DroidOS.app> <engine-sysroot dir or ""> <output.ipa>
+# Usage: scripts/package_ipa.sh <DroidOS.app> <slow-mode engine dir or ""> <output.ipa> [JIT engine dir]
+# The JIT engine adds only its QEMU frameworks, renamed qemu-<arch>-softmmu-jit, which use the
+# same libraries (GLib, pixman and so on) as the slow-mode engine.
 set -euo pipefail
 APP="$1"
 ENGINE="${2:-}"
 OUT="$3"
+JIT="${4:-}"
 WORK="$(mktemp -d)"
 mkdir -p "$WORK/Payload"
 cp -a "$APP" "$WORK/Payload/"
@@ -18,6 +21,21 @@ if [ -n "$ENGINE" ] && [ -d "$ENGINE/Frameworks" ]; then
     cp -a "$ENGINE"/qemu/. "$DEST/qemu/"
     ls "$DEST/Frameworks"
     ls "$DEST/qemu" | head -50
+    if [ -n "$JIT" ] && [ -d "$JIT/Frameworks" ]; then
+        echo "Adding the JIT engine"
+        for src in "$JIT"/Frameworks/qemu-*-softmmu.framework; do
+            base="$(basename "$src" .framework)"
+            name="$base-jit"
+            dst="$DEST/Frameworks/$name.framework"
+            cp -a "$src" "$dst"
+            mv "$dst/$base" "$dst/$name"
+            install_name_tool -id "@rpath/$name.framework/$name" "$dst/$name"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable $name" -c "Set :CFBundleIdentifier app.droidos.engine.$name" "$dst/Info.plist"
+            echo "  $name"
+        done
+    else
+        echo "No JIT engine found: this IPA has slow mode only"
+    fi
 else
     echo "No engine found: this IPA has the app only"
 fi

@@ -27,7 +27,19 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Restore engine
+      # Both engine caches were saved at engine-sysroot, so restore the JIT one first and move it.
+      - name: Restore JIT engine
+        id: jit
+        uses: actions/cache/restore@v4
+        with:
+          path: engine-sysroot
+          key: engine-ios-arm64-${{ hashFiles('engine/**') }}
+          restore-keys: engine-ios-arm64-
+
+      - name: Move JIT engine aside
+        run: if [ -d engine-sysroot ]; then mv engine-sysroot engine-jit; fi
+
+      - name: Restore slow-mode engine
         id: engine
         uses: actions/cache/restore@v4
         with:
@@ -50,9 +62,12 @@ jobs:
       - name: Package IPA
         run: |
           ENGINE=""
+          JIT=""
           if [ -d engine-sysroot/Frameworks ]; then ENGINE=engine-sysroot; fi
-          echo "Engine cache: '${{ steps.engine.outputs.cache-matched-key }}'"
-          scripts/package_ipa.sh build/Build/Products/Release-iphoneos/DroidOS.app "$ENGINE" DroidOS.ipa
+          if [ -d engine-jit/Frameworks ]; then JIT=engine-jit; fi
+          echo "Slow-mode engine: '${{ steps.engine.outputs.cache-matched-key }}'"
+          echo "JIT engine: '${{ steps.jit.outputs.cache-matched-key }}'"
+          scripts/package_ipa.sh build/Build/Products/Release-iphoneos/DroidOS.app "$ENGINE" DroidOS.ipa "$JIT"
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4

@@ -9,7 +9,7 @@ enum EnginePorts {
 
 enum QEMUArguments {
     /// The command line for one device. The first item is the program name.
-    static func build(device: AndroidDevice, folder: URL, dataDir: URL) -> [String] {
+    static func build(device: AndroidDevice, folder: URL, dataDir: URL, mode: EngineMode) -> [String] {
         let res = device.screen.resolution
         var args: [String] = ["qemu-system-\(device.arch.rawValue)", "-L", dataDir.path, "-nodefaults"]
 
@@ -20,8 +20,12 @@ enum QEMUArguments {
             args += ["-machine", "q35", "-cpu", "max", "-vga", "none"]
         }
 
-        // Threaded interpreter (no JIT). A smaller code cache keeps memory use down on iPhone.
-        args += ["-accel", "tcg,thread=multi,tb-size=256"]
+        // A smaller code cache keeps memory use down on iPhone. In fast mode, iOS needs the
+        // JIT code mapped twice (one writable, one executable copy), which split-wx does.
+        switch mode {
+        case .slow: args += ["-accel", "tcg,thread=multi,tb-size=256"]
+        case .fast: args += ["-accel", "tcg,thread=multi,tb-size=256,split-wx=on"]
+        }
         args += ["-smp", "\(device.cores)", "-m", "\(device.ramMB)"]
         args += ["-name", device.name]
 

@@ -81,7 +81,7 @@ struct SetupView: View {
                         .foregroundStyle(Theme.secondary)
                 }
 
-                SlowModeNote()
+                EngineModeNote(mode: router.engineMode)
 
                 if let error {
                     Text(error).font(.system(size: 13)).foregroundStyle(Theme.amber)

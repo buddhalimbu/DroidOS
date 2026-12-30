@@ -15,6 +15,8 @@ final class QEMUEngine: ObservableObject {
     }
 
     @Published private(set) var status: Status = .idle
+    /// The mode the running device started in.
+    @Published private(set) var mode: EngineMode = .slow
     private(set) var hasStartedThisLaunch = false
 
     private typealias QemuInit = @convention(c) (Int32, UnsafeMutablePointer<UnsafePointer<CChar>?>?, UnsafeMutablePointer<UnsafePointer<CChar>?>?) -> Int32
@@ -24,14 +26,14 @@ final class QEMUEngine: ObservableObject {
     /// QEMU's firmware and data files, copied from the engine build into the app.
     nonisolated static var dataDir: URL { Bundle.main.bundleURL.appendingPathComponent("qemu", isDirectory: true) }
 
-    nonisolated static func frameworkURL(for arch: GuestArch) -> URL {
-        let name = "qemu-\(arch.rawValue)-softmmu"
+    nonisolated static func frameworkURL(for arch: GuestArch, mode: EngineMode = .slow) -> URL {
+        let name = "qemu-\(arch.rawValue)-softmmu" + (mode == .fast ? "-jit" : "")
         return Bundle.main.bundleURL
             .appendingPathComponent("Frameworks/\(name).framework/\(name)")
     }
 
-    nonisolated static func isInstalled(for arch: GuestArch) -> Bool {
-        FileManager.default.fileExists(atPath: frameworkURL(for: arch).path)
+    nonisolated static func isInstalled(for arch: GuestArch, mode: EngineMode = .slow) -> Bool {
+        FileManager.default.fileExists(atPath: frameworkURL(for: arch, mode: mode).path)
     }
 
     nonisolated static func logURL(for folder: URL) -> URL { folder.appendingPathComponent("engine.log") }
@@ -56,7 +58,9 @@ final class QEMUEngine: ObservableObject {
         guard Self.isInstalled(for: device.arch) else { throw EngineError.notInstalled }
         guard !hasStartedThisLaunch else { throw EngineError.alreadyUsed }
 
-        let path = Self.frameworkURL(for: device.arch).path
+        // Use the JIT engine when iOS allows JIT right now, otherwise slow mode.
+        let mode = EngineMode.current(for: device.arch)
+        let path = Self.frameworkURL(for: device.arch, mode: mode).path
         guard let handle = dlopen(path, RTLD_LOCAL | RTLD_NOW) else {
             throw EngineError.loadFailed(String(cString: dlerror()))
         }
@@ -69,7 +73,8 @@ final class QEMUEngine: ObservableObject {
         let qemuMainLoop = unsafeBitCast(loopSym, to: QemuMainLoop.self)
         let qemuCleanup = unsafeBitCast(cleanupSym, to: QemuCleanup.self)
 
-        let arguments = QEMUArguments.build(device: device, folder: folder, dataDir: Self.dataDir)
+        let arguments = QEMUArguments.build(device: device, folder: folder, dataDir: Self.dataDir, mode: mode)
+        self.mode = mode
         let logPath = Self.logURL(for: folder).path
         hasStartedThisLaunch = true
         status = .running(device.id)

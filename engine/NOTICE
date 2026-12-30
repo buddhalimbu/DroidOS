@@ -8,6 +8,7 @@ DroidOS changes:
 - build_dependencies.sh builds only the libraries QEMU needs for a VNC
   display (no SPICE client/server, GPU, USB redirection, TPM or GStreamer),
   and only the aarch64-softmmu and x86_64-softmmu QEMU targets.
+- The iOS (JIT) build turns off the private Hypervisor.framework support.
 - fixup.sh uses app.droidos.engine.* framework bundle ids.
 - Unused patches were removed.
 

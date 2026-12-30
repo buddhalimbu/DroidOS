@@ -10,9 +10,7 @@ struct DevicesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Label("Slow mode · JIT off", systemImage: "circle.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .labelStyle(SlowLabelStyle())
+                    EngineModePill(mode: router.engineMode)
                     Spacer()
                 }
 
@@ -62,19 +60,6 @@ struct DevicesView: View {
 
     private func start(_ device: AndroidDevice) {
         router.running = device
-    }
-}
-
-private struct SlowLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) {
-            Circle().fill(Theme.amber).frame(width: 7, height: 7)
-            configuration.title
-        }
-        .foregroundStyle(Theme.amber)
-        .padding(.horizontal, 12)
-        .frame(height: 32)
-        .background(Theme.amberDark, in: Capsule())
     }
 }
 
