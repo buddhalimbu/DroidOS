@@ -23,8 +23,10 @@ if [ -n "$ENGINE" ] && [ -d "$ENGINE/Frameworks" ]; then
     ls "$DEST/qemu" | head -50
     if [ -n "$JIT" ] && [ -d "$JIT/Frameworks" ]; then
         echo "Adding the JIT engine"
-        for src in "$JIT"/Frameworks/qemu-*-softmmu.framework; do
-            base="$(basename "$src" .framework)"
+        # The JIT build has every QEMU target; DroidOS needs only these two.
+        for base in qemu-aarch64-softmmu qemu-x86_64-softmmu; do
+            src="$JIT/Frameworks/$base.framework"
+            [ -d "$src" ] || continue
             name="$base-jit"
             dst="$DEST/Frameworks/$name.framework"
             cp -a "$src" "$dst"
