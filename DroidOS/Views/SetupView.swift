@@ -9,7 +9,7 @@ struct SetupView: View {
 
     @State private var name = "My Android"
     @State private var arch: GuestArch = .aarch64
-    @State private var ramMB = 3072
+    @State private var ramMB = 2048
     @State private var cores = 4
     @State private var storageGB = 16
     @State private var screen: ScreenMode = .phone

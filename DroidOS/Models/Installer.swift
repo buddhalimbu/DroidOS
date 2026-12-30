@@ -136,6 +136,15 @@ enum Installer {
                     ]
                 }
             }
+            // A device without its own UEFI settings store gets a fresh one from the engine.
+            if device.efiVarsFile == nil {
+                let template = device.arch == .aarch64 ? "edk2-arm-vars.fd" : "edk2-i386-vars.fd"
+                let source = QEMUEngine.dataDir.appendingPathComponent(template)
+                if fm.fileExists(atPath: source.path) {
+                    try fm.copyItem(at: source, to: folder.appendingPathComponent("efi_vars.fd"))
+                    device.efiVarsFile = "efi_vars.fd"
+                }
+            }
             let data = try JSONEncoder().encode(device)
             try data.write(to: folder.appendingPathComponent("device.json"), options: .atomic)
             return device

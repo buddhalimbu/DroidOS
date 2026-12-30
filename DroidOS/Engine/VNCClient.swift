@@ -197,6 +197,8 @@ final class VNCClient: ObservableObject {
             }
         }
         publishFrame()
+        // About 25 screen updates a second, so the screen doesn't take CPU time from Android.
+        try await Task.sleep(nanoseconds: 40_000_000)
         requestUpdate(incremental: true)
     }
 
