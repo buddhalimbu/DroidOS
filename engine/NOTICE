@@ -1,0 +1,17 @@
+DroidOS engine build scripts
+
+The files in engine/scripts and engine/patches come from UTM
+(https://github.com/utmapp/UTM), Copyright osy and UTM contributors,
+licensed under the Apache License 2.0 (see LICENSE-UTM).
+
+DroidOS changes:
+- build_dependencies.sh builds only the libraries QEMU needs for a VNC
+  display (no SPICE client/server, GPU, USB redirection, TPM or GStreamer),
+  and only the aarch64-softmmu and x86_64-softmmu QEMU targets.
+- fixup.sh uses app.droidos.engine.* framework bundle ids.
+- Unused patches were removed.
+
+The engine itself is QEMU (https://www.qemu.org), licensed under the GNU
+GPL version 2, built from UTM's QEMU source release, together with GLib,
+pixman, libslirp, libffi, libiconv, gettext, libpng, libjpeg-turbo,
+libgcrypt, libgpg-error, zstd and libucontext under their own licenses.

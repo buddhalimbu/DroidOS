@@ -1,0 +1,83 @@
+name: Engine
+
+# Builds QEMU (slow mode, no JIT needed) and its libraries for iPhone.
+# The result is kept in the Actions cache, where the App workflow picks it up.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'engine/**'
+      - '.github/workflows/engine.yml'
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: 'Rebuild even if a cached engine exists'
+        required: true
+        default: 'false'
+
+concurrency:
+  group: engine
+  cancel-in-progress: false
+
+jobs:
+  engine:
+    name: Build engine (iOS, TCI)
+    runs-on: macos-26
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check cache
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: engine-sysroot
+          key: engine-ios-tci-arm64-${{ hashFiles('engine/**') }}
+          lookup-only: true
+
+      - name: Install build tools
+        if: steps.cache.outputs.cache-hit != 'true' || github.event.inputs.rebuild == 'true'
+        run: |
+          brew install bison pkg-config gettext glib-utils libgpg-error nasm make meson cmake
+          pip3 install --break-system-packages --user six pyparsing pyyaml setuptools distlib mako
+          echo "/opt/homebrew/opt/bison/bin" >> $GITHUB_PATH
+          echo "/opt/homebrew/opt/gettext/bin" >> $GITHUB_PATH
+
+      - name: Build engine
+        if: steps.cache.outputs.cache-hit != 'true' || github.event.inputs.rebuild == 'true'
+        working-directory: engine
+        env:
+          NCPU: '1' # the threaded interpreter build needs a lot of memory
+        run: |
+          ./scripts/build_dependencies.sh -p ios-tci -a arm64
+          ls sysroot-*/Frameworks
+          mkdir -p ../engine-sysroot
+          cp -a sysroot-*/Frameworks ../engine-sysroot/
+          mkdir -p ../engine-sysroot/qemu
+          cp -a sysroot-*/share/qemu/. ../engine-sysroot/qemu/
+          du -sh ../engine-sysroot
+
+      - name: Save cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: engine-sysroot
+          key: engine-ios-tci-arm64-${{ hashFiles('engine/**') }}
+
+      - name: Upload engine
+        if: steps.cache.outputs.cache-hit != 'true' || github.event.inputs.rebuild == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: droidos-engine
+          path: engine-sysroot
+          retention-days: 30
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-build-logs
+          path: |
+            engine/build-*/**/config.log
+            engine/build-*/**/meson-log.txt
+          if-no-files-found: ignore
