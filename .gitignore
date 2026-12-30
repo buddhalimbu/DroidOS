@@ -1,0 +1,7 @@
+DroidOS.xcodeproj/
+build/
+engine/build-*/
+engine/sysroot-*/
+engine-sysroot/
+*.ipa
+.DS_Store

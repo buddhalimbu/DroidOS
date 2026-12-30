@@ -1,0 +1,66 @@
+name: App
+
+# Builds DroidOS.ipa (unsigned). Adds the cached engine when the Engine workflow has built one.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    name: Build IPA
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Restore engine
+        id: engine
+        uses: actions/cache/restore@v4
+        with:
+          path: engine-sysroot
+          key: engine-ios-tci-arm64-${{ hashFiles('engine/**') }}
+          restore-keys: engine-ios-tci-arm64-
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build app
+        run: |
+          set -o pipefail
+          xcodebuild -project DroidOS.xcodeproj -scheme DroidOS -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tee build.log | grep -E "error:|warning: .*DroidOS/|BUILD" || true
+          test -d build/Build/Products/Release-iphoneos/DroidOS.app
+
+      - name: Package IPA
+        run: |
+          ENGINE=""
+          if [ -d engine-sysroot/Frameworks ]; then ENGINE=engine-sysroot; fi
+          echo "Engine cache: '${{ steps.engine.outputs.cache-matched-key }}'"
+          scripts/package_ipa.sh build/Build/Products/Release-iphoneos/DroidOS.app "$ENGINE" DroidOS.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: DroidOS-ipa
+          path: DroidOS.ipa
+          retention-days: 30
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
