@@ -35,7 +35,10 @@ enum QEMUArguments {
         let code = device.arch == .aarch64 ? "edk2-aarch64-code.fd" : "edk2-x86_64-code.fd"
         args += ["-drive", "if=pflash,unit=0,format=raw,readonly=on,file=\(dataDir.appendingPathComponent(code).path)"]
         if let vars = device.efiVarsFile {
-            args += ["-drive", "if=pflash,unit=1,format=raw,file=\(folder.appendingPathComponent(vars).path)"]
+            // UTM bundles, such as the LineageOS one, often keep this file as a small qcow2 image.
+            let url = folder.appendingPathComponent(vars)
+            let format = ImportedImage.looksLikeQcow2(url) ? "qcow2" : "raw"
+            args += ["-drive", "if=pflash,unit=1,format=\(format),file=\(url.path)"]
         }
 
         var bootIndex = 0

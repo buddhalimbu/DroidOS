@@ -52,6 +52,24 @@ final class QEMUEngine: ObservableObject {
         return useful.suffix(lines).joined(separator: "\n")
     }
 
+    /// QEMU needs the UEFI settings file to match the firmware's size. A raw file of the wrong
+    /// size is set aside and replaced with a fresh one from the engine, which only resets
+    /// UEFI boot settings, not Android or its data.
+    nonisolated static func repairEFIVars(device: AndroidDevice, folder: URL) {
+        guard let name = device.efiVarsFile else { return }
+        let url = folder.appendingPathComponent(name)
+        if ImportedImage.looksLikeQcow2(url) { return }
+        let template = dataDir.appendingPathComponent(device.arch == .aarch64 ? "edk2-arm-vars.fd" : "edk2-i386-vars.fd")
+        let fm = FileManager.default
+        func size(_ u: URL) -> Int { (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1 }
+        let expected = size(template)
+        guard expected > 0, size(url) != expected else { return }
+        let backup = folder.appendingPathComponent(name + ".old")
+        try? fm.removeItem(at: backup)
+        try? fm.moveItem(at: url, to: backup)
+        try? fm.copyItem(at: template, to: url)
+    }
+
     /// The folder of the device that is running, for reading its log after the engine stops.
     private var runningFolder: URL?
 
@@ -99,6 +117,7 @@ final class QEMUEngine: ObservableObject {
         let qemuMainLoop = unsafeBitCast(loopSym, to: QemuMainLoop.self)
         let qemuCleanup = unsafeBitCast(cleanupSym, to: QemuCleanup.self)
 
+        Self.repairEFIVars(device: device, folder: folder)
         let arguments = QEMUArguments.build(device: device, folder: folder, dataDir: Self.dataDir, mode: mode)
         self.mode = mode
         let logPath = Self.logURL(for: folder).path
