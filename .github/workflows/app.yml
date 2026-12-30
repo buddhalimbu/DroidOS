@@ -7,19 +7,24 @@ on:
     paths-ignore:
       - '**.md'
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'GitHub Mac to build on (macos-26, macos-15 or macos-15-intel)'
+        required: false
+        default: 'macos-26'
   # Rebuild the IPA with the new engine as soon as an Engine build finishes.
   workflow_run:
     workflows: [Engine]
     types: [completed]
 
 concurrency:
-  group: app-${{ github.ref }}
+  group: app-${{ github.ref }}-${{ inputs.runner || 'macos-26' }}
   cancel-in-progress: true
 
 jobs:
   ipa:
     name: Build IPA
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
