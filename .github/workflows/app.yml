@@ -7,6 +7,10 @@ on:
     paths-ignore:
       - '**.md'
   workflow_dispatch:
+  # Rebuild the IPA with the new engine as soon as an Engine build finishes.
+  workflow_run:
+    workflows: [Engine]
+    types: [completed]
 
 concurrency:
   group: app-${{ github.ref }}

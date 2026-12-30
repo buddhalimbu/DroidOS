@@ -27,12 +27,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Work out the cache key before the build fills engine/ with build folders.
+      - name: Cache key
+        id: key
+        run: echo "key=engine-ios-tci-arm64-${{ hashFiles('engine/**') }}" >> "$GITHUB_OUTPUT"
+
       - name: Check cache
         id: cache
         uses: actions/cache/restore@v4
         with:
           path: engine-sysroot
-          key: engine-ios-tci-arm64-${{ hashFiles('engine/**') }}
+          key: ${{ steps.key.outputs.key }}
           lookup-only: true
 
       - name: Install build tools
@@ -53,16 +58,18 @@ jobs:
           ls sysroot-*/Frameworks
           mkdir -p ../engine-sysroot
           cp -a sysroot-*/Frameworks ../engine-sysroot/
+          rm -rf ../engine-sysroot/Frameworks/qemu-img.framework
           mkdir -p ../engine-sysroot/qemu
           cp -a sysroot-*/share/qemu/. ../engine-sysroot/qemu/
-          du -sh ../engine-sysroot
+          ls ../engine-sysroot/qemu | head -80
+          du -sh ../engine-sysroot ../engine-sysroot/Frameworks/*
 
       - name: Save cache
         if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: engine-sysroot
-          key: engine-ios-tci-arm64-${{ hashFiles('engine/**') }}
+          key: ${{ steps.key.outputs.key }}
 
       - name: Upload engine
         if: steps.cache.outputs.cache-hit != 'true' || github.event.inputs.rebuild == 'true'
